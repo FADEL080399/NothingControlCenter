@@ -30,6 +30,18 @@
                 android:value="User-enabled edge gesture overlay with fail-closed foreground safety checks" />
         </service>
         <service
+            android:name=".accessibility.NCCAccessibilityService"
+            android:label="NCC Accessibility"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.accessibilityservice"
+                android:resource="@xml/ncc_accessibility_service" />
+        </service>
+        <service
             android:name=".notifications.NCCNotificationListener"
             android:label="NCC Notification Access"
             android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE"

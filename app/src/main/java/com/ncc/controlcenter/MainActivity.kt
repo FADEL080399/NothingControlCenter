@@ -4,6 +4,9 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.Manifest
 import android.app.Activity
+import android.content.ComponentName
+import android.provider.Settings.Secure
+import android.text.TextUtils
 import android.content.Intent
 import android.hardware.camera2.CameraManager
 import android.media.AudioManager
@@ -81,7 +84,7 @@ private fun NCCApp(store: TileStore, initialPanel: String) {
     val labels by store.tileLabels.collectAsState(initial = emptyMap())
     val active = activeIds.mapNotNull { id -> DefaultTiles.all.find { it.id == id }?.let { it.copy(width = widths[id] ?: it.width, showLabel = labels[id] ?: it.showLabel) } }
     val hidden = hiddenIds.mapNotNull { id -> DefaultTiles.all.find { it.id == id }?.let { it.copy(width = widths[id] ?: it.width, showLabel = labels[id] ?: it.showLabel) } }
-    var tab by remember(initialPanel) { mutableStateOf(if (initialPanel == "notifications") "Notifications" else "Control Center") }
+    var tab by remember(initialPanel) { mutableStateOf(when (initialPanel) { "notifications" -> "Notifications"; "setup" -> "Setup"; else -> if (!isNccSetupComplete(context)) "Setup" else "Control Center" }) }
     var editTile by remember { mutableStateOf<Tile?>(null) }
     val accent = Color(accentValue.toInt())
 
@@ -90,9 +93,9 @@ private fun NCCApp(store: TileStore, initialPanel: String) {
             containerColor = if (dark) Black else Color(0xFFF1F1F1),
             bottomBar = {
                 NavigationBar(containerColor = if (dark) SurfaceDark else Color.White) {
-                    listOf("Control Center", "Notifications", "Editor", "Settings").forEach { label ->
+                    listOf("Setup", "Control Center", "Notifications", "Editor", "Settings").forEach { label ->
                         NavigationBarItem(selected = tab == label, onClick = { tab = label }, icon = {
-                            Icon(when (label) { "Control Center" -> Icons.Default.Dashboard; "Notifications" -> Icons.Default.Notifications; "Editor" -> Icons.Default.Tune; else -> Icons.Default.Settings }, null)
+                            Icon(when (label) { "Setup" -> Icons.Default.Checklist; "Control Center" -> Icons.Default.Dashboard; "Notifications" -> Icons.Default.Notifications; "Editor" -> Icons.Default.Tune; else -> Icons.Default.Settings }, null)
                         }, label = { Text(label, fontSize = 10.sp) })
                     }
                 }
@@ -108,6 +111,7 @@ private fun NCCApp(store: TileStore, initialPanel: String) {
                 }
                 Spacer(Modifier.height(14.dp))
                 when (tab) {
+                    "Setup" -> SetupPage(dark)
                     "Control Center" -> ControlPage(active, dark, columns, accent, tileRadius, iconSize, activeTileColor, inactiveTileColor, onEdit = { tab = "Editor" })
                     "Notifications" -> NotificationPage(dark)
                     "Editor" -> EditorPage(active, hidden, columns, dark, accent,
@@ -252,6 +256,113 @@ private fun NotificationPage(dark: Boolean) {
     }
 }
 
+
+private fun isAccessibilityServiceEnabled(context: Context): Boolean {
+    val expected = ComponentName(context, com.ncc.controlcenter.accessibility.NCCAccessibilityService::class.java)
+    val enabled = Secure.getString(context.contentResolver, Secure.ENABLED_ACCESSIBILITY_SERVICES).orEmpty()
+    val splitter = TextUtils.SimpleStringSplitter(':')
+    splitter.setString(enabled)
+    while (splitter.hasNext()) {
+        if (ComponentName.unflattenFromString(splitter.next()) == expected) return true
+    }
+    return false
+}
+
+private fun hasUsageAccess(context: Context): Boolean {
+    val ops = context.getSystemService(Context.APP_OPS_SERVICE) as android.app.AppOpsManager
+    return if (Build.VERSION.SDK_INT >= 29)
+        ops.unsafeCheckOpNoThrow("android:get_usage_stats", android.os.Process.myUid(), context.packageName) == android.app.AppOpsManager.MODE_ALLOWED
+    else @Suppress("DEPRECATION") ops.checkOpNoThrow("android:get_usage_stats", android.os.Process.myUid(), context.packageName) == android.app.AppOpsManager.MODE_ALLOWED
+}
+
+private fun hasNotificationAccess(context: Context): Boolean {
+    val component = ComponentName(context, NCCNotificationListener::class.java)
+    val enabled = Settings.Secure.getString(context.contentResolver, "enabled_notification_listeners").orEmpty()
+    return enabled.split(':').any { ComponentName.unflattenFromString(it) == component }
+}
+
+private fun isNccSetupComplete(context: Context): Boolean =
+    Settings.canDrawOverlays(context) && hasUsageAccess(context) && isAccessibilityServiceEnabled(context)
+
+@Composable
+private fun SetupPage(dark: Boolean) {
+    val context = LocalContext.current
+    var refresh by remember { mutableIntStateOf(0) }
+    val overlay = remember(refresh) { Settings.canDrawOverlays(context) }
+    val usage = remember(refresh) { hasUsageAccess(context) }
+    val accessibility = remember(refresh) { isAccessibilityServiceEnabled(context) }
+    val notifications = remember(refresh) { hasNotificationAccess(context) }
+    val writeSettings = remember(refresh) { Settings.System.canWrite(context) }
+    val dnd = remember(refresh) { (context.getSystemService(Context.NOTIFICATION_SERVICE) as android.app.NotificationManager).isNotificationPolicyAccessGranted }
+    LaunchedEffect(Unit) { while (true) { refresh++; delay(900L) } }
+    LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        item {
+            SettingCard(dark) {
+                Text("WELCOME TO NCC", fontSize = 10.sp, letterSpacing = 2.sp, color = Color.Gray)
+                Text("Set up your Control Center", fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                Text("Aktifkan akses yang diperlukan. NCC memeriksa status secara otomatis dan menampilkan tanda centang setelah akses berhasil diaktifkan.", color = Color.Gray, fontSize = 12.sp)
+                Spacer(Modifier.height(8.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("${listOf(overlay, usage, accessibility).count { it }} / 3 akses utama aktif", fontWeight = FontWeight.SemiBold)
+                    Spacer(Modifier.weight(1f))
+                    Text(if (overlay && usage && accessibility) "READY" else "SETUP", color = if (overlay && usage && accessibility) Color(0xFF35C4AF) else Color.Gray, fontWeight = FontWeight.Bold, fontSize = 11.sp)
+                }
+                LinearProgressIndicator(progress = { listOf(overlay, usage, accessibility).count { it } / 3f }, modifier = Modifier.fillMaxWidth(), color = Color(0xFF35C4AF))
+            }
+        }
+        item { PermissionStep(dark, 1, "Display over other apps", "Diperlukan agar panel NCC dapat muncul di atas aplikasi lain.", overlay, "Aktif", "Aktifkan") { context.startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${context.packageName}"))) } }
+        item { PermissionStep(dark, 2, "Usage Access", "Membantu NCC mengenali aplikasi di depan untuk fitur Safe Mode. Pemeriksaan tetap best-effort.", usage, "Aktif", "Aktifkan") { context.startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)) } }
+        item { PermissionStep(dark, 3, "Accessibility Service", "Menerima event perubahan jendela aplikasi. NCC tidak mengambil teks layar atau isi kolom.", accessibility, "Aktif", "Aktifkan") { context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) } }
+        item {
+            SettingCard(dark) {
+                Text("Additional integrations", fontWeight = FontWeight.SemiBold)
+                Text("Opsional — aktifkan hanya jika kamu memakai fitur terkait.", color = Color.Gray, fontSize = 11.sp)
+                PermissionStepInline("Notification access", "Menampilkan notifikasi Android di NCC.", notifications, "Buka") { context.startActivity(Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS")) }
+                PermissionStepInline("Modify system settings", "Diperlukan untuk mengubah brightness langsung.", writeSettings, "Buka") { context.startActivity(Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS, Uri.parse("package:${context.packageName}"))) }
+                PermissionStepInline("Do Not Disturb access", "Diperlukan untuk mengubah mode DND jika didukung.", dnd, "Buka") { context.startActivity(Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS)) }
+            }
+        }
+        item {
+            SettingCard(dark) {
+                Text("Setelah semua akses utama aktif", fontWeight = FontWeight.SemiBold)
+                Text("Kembali ke NCC. Status akan berubah menjadi aktif otomatis. Lalu buka Settings → Split edge gestures untuk mengatur daftar aplikasi sensitif dan menyalakan gesture.", color = Color.Gray, fontSize = 11.sp)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(onClick = { refresh++ }, colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF35C4AF), contentColor = Color.Black)) { Icon(Icons.Default.Refresh, null); Spacer(Modifier.width(6.dp)); Text("Periksa ulang") }
+                    OutlinedButton(onClick = { (context as? Activity)?.finish() }) { Text("Selesai") }
+                }
+            }
+        }
+        item { Text("Privasi: Accessibility NCC hanya menerima event perubahan jendela dan nama paket aplikasi. Service tidak meminta akses isi layar, tidak melakukan input otomatis, dan tidak membaca notifikasi.", color = Color.Gray, fontSize = 10.sp) }
+    }
+}
+
+@Composable
+private fun PermissionStep(dark: Boolean, number: Int, title: String, description: String, enabled: Boolean, activeLabel: String, actionLabel: String, onClick: () -> Unit) {
+    SettingCard(dark) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(32.dp).clip(CircleShape).background(if (enabled) Color(0xFF35C4AF) else if (dark) TileOff else Color(0xFFE5E5E5)), contentAlignment = Alignment.Center) {
+                if (enabled) Icon(Icons.Default.Check, null, tint = Color.Black) else Text("$number", fontWeight = FontWeight.Bold)
+            }
+            Spacer(Modifier.width(10.dp))
+            Column(Modifier.weight(1f)) { Text(title, fontWeight = FontWeight.SemiBold); Text(description, color = Color.Gray, fontSize = 10.sp) }
+            if (enabled) {
+                Icon(Icons.Default.CheckCircle, null, tint = Color(0xFF35C4AF))
+                Spacer(Modifier.width(4.dp))
+                Text(activeLabel, color = Color(0xFF35C4AF), fontSize = 10.sp, fontWeight = FontWeight.Bold)
+            } else TextButton(onClick = onClick) { Text(actionLabel) }
+        }
+    }
+}
+
+@Composable
+private fun PermissionStepInline(title: String, description: String, enabled: Boolean, actionLabel: String, onClick: () -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) { Text(title, fontWeight = FontWeight.Medium); Text(description, color = Color.Gray, fontSize = 10.sp) }
+        if (enabled) Icon(Icons.Default.CheckCircle, null, tint = Color(0xFF35C4AF))
+        else TextButton(onClick = onClick) { Text(actionLabel) }
+    }
+}
+
 @Composable
 private fun SettingsPage(dark: Boolean, accentValue: Long, tileRadius: Int, iconSize: Int, activeTileColor: Long, inactiveTileColor: Long, onTheme: (Boolean) -> Unit, onAccent: (Long) -> Unit, onRadius: (Int) -> Unit, onIconSize: (Int) -> Unit, onTileColors: (Long, Long) -> Unit) {
     val context = LocalContext.current
@@ -273,7 +384,7 @@ private fun SettingsPage(dark: Boolean, accentValue: Long, tileRadius: Int, icon
             Spacer(Modifier.height(8.dp)); Text("Inactive tile", color = Color.Gray, fontSize = 11.sp)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { listOf(0xFF343434L, 0xFF555555L, 0xFF222222L, 0xFF777777L).forEach { c -> Box(Modifier.size(30.dp).clip(CircleShape).background(Color(c.toInt())).clickable { onTileColors(activeTileColor, c) }) } }
         } }
-        item { SettingCard(dark) { Text("Permissions & integrations", fontWeight = FontWeight.SemiBold); Spacer(Modifier.height(8.dp)); SettingsAction("Notification access", "Show Android notifications in NCC") { context.startActivity(Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS")) }; SettingsAction("Modify system settings", "Required for brightness control") { context.startActivity(Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS, Uri.parse("package:${context.packageName}"))) }; SettingsAction("Do Not Disturb access", "Android may require special access") { context.startActivity(Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS)) } } }
+        item { SettingCard(dark) { Text("Permissions & integrations", fontWeight = FontWeight.SemiBold); Spacer(Modifier.height(8.dp)); SettingsAction("Setup checklist", "Review required access and activation status") { context.startActivity(Intent(context, MainActivity::class.java).putExtra("ncc_panel", "setup").addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)) }; SettingsAction("Notification access", "Show Android notifications in NCC") { context.startActivity(Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS")) }; SettingsAction("Modify system settings", "Required for brightness control") { context.startActivity(Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS, Uri.parse("package:${context.packageName}"))) }; SettingsAction("Do Not Disturb access", "Android may require special access") { context.startActivity(Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS)) } } }
         item { BankingGestureSettings(dark) }
         item { Text("NCC 0.2 · Local-first · No ads · No analytics", color = Color.Gray, fontSize = 10.sp) }
     }
@@ -288,8 +399,10 @@ private fun BankingGestureSettings(dark: Boolean) {
     var paused by remember { mutableStateOf(prefs.getBoolean(NCCGestureService.KEY_MANUAL_PAUSE, false)) }
     val usageGranted = remember { mutableStateOf(false) }
     val overlayGranted = remember { mutableStateOf(Settings.canDrawOverlays(context)) }
+    val accessibilityGranted = remember { mutableStateOf(isAccessibilityServiceEnabled(context)) }
     fun refresh() {
         overlayGranted.value = Settings.canDrawOverlays(context)
+        accessibilityGranted.value = isAccessibilityServiceEnabled(context)
         val ops = context.getSystemService(Context.APP_OPS_SERVICE) as android.app.AppOpsManager
         usageGranted.value = if (Build.VERSION.SDK_INT >= 29) ops.unsafeCheckOpNoThrow("android:get_usage_stats", android.os.Process.myUid(), context.packageName) == android.app.AppOpsManager.MODE_ALLOWED else @Suppress("DEPRECATION") ops.checkOpNoThrow("android:get_usage_stats", android.os.Process.myUid(), context.packageName) == android.app.AppOpsManager.MODE_ALLOWED
     }
@@ -307,6 +420,10 @@ private fun BankingGestureSettings(dark: Boolean) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) { Text("Usage Access", fontWeight = FontWeight.Medium); Text(if (usageGranted.value) "Granted" else "Required for best-effort foreground checks", color = Color.Gray, fontSize = 11.sp) }
             TextButton(onClick = { context.startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)) }) { Text("Open") }
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) { Text("Accessibility Service", fontWeight = FontWeight.Medium); Text(if (accessibilityGranted.value) "Active" else "Required for NCC setup", color = Color.Gray, fontSize = 11.sp) }
+            TextButton(onClick = { context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }) { Text(if (accessibilityGranted.value) "Manage" else "Activate") }
         }
         Text("Sensitive app package names", fontWeight = FontWeight.SemiBold)
         Text("Add the package IDs of your banking apps, separated by commas. NCC does not automatically know every bank app.", color = Color.Gray, fontSize = 11.sp)
@@ -328,7 +445,7 @@ private fun BankingGestureSettings(dark: Boolean) {
             Switch(paused, onCheckedChange = { paused = it; prefs.edit().putBoolean(NCCGestureService.KEY_MANUAL_PAUSE, it).apply() })
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(enabled = overlayGranted.value && usageGranted.value && packages.isNotBlank(), onClick = {
+            Button(enabled = overlayGranted.value && usageGranted.value && accessibilityGranted.value && packages.isNotBlank(), onClick = {
                 prefs.edit().putBoolean(NCCGestureService.KEY_MANUAL_PAUSE, false).apply(); paused = false
                 val intent = Intent(context, NCCGestureService::class.java)
                 if (Build.VERSION.SDK_INT >= 26) context.startForegroundService(intent) else context.startService(intent)

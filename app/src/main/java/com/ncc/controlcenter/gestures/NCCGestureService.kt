@@ -63,6 +63,17 @@ class NCCGestureService : Service() {
         val protectedPackages = prefs.getString(KEY_SAFE_PACKAGES, "").orEmpty()
             .split(',', '\n', ';').map { it.trim() }.filter { it.isNotEmpty() }.toSet()
         if (protectedPackages.isEmpty()) return true
+
+        // Prefer a fresh package signal from NCC Accessibility; otherwise fall back to Usage Access.
+        val accessibilityPackage = prefs.getString(
+            com.ncc.controlcenter.accessibility.NCCAccessibilityService.KEY_LAST_FOREGROUND_PACKAGE, null)
+        val accessibilityTime = prefs.getLong(
+            com.ncc.controlcenter.accessibility.NCCAccessibilityService.KEY_LAST_FOREGROUND_TIME, 0L)
+        if (!accessibilityPackage.isNullOrBlank() && nowIsFresh(accessibilityTime)) {
+            if (accessibilityPackage == packageName) return true
+            return accessibilityPackage in protectedPackages
+        }
+
         val usage = getSystemService(USAGE_STATS_SERVICE) as UsageStatsManager
         val now = System.currentTimeMillis()
         val events = try { usage.queryEvents(now - 15_000L, now) } catch (_: Exception) { null } ?: return true
@@ -78,6 +89,11 @@ class NCCGestureService : Service() {
         if (latestPackage.isNullOrBlank() || now - latestTime > 10_000L) return true
         if (latestPackage == packageName) return true
         return latestPackage in protectedPackages
+    }
+
+    private fun nowIsFresh(eventTime: Long): Boolean {
+        val age = System.currentTimeMillis() - eventTime
+        return eventTime > 0L && age in 0L..5_000L
     }
 
     private fun showGestureWindows() {

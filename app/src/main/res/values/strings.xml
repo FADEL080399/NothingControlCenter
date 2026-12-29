@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ncc_accessibility_description">NCC uses window-change events to update foreground app status. It does not read screen content.</string>
+</resources>

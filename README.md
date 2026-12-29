@@ -4,6 +4,8 @@ Native Android implementation using Kotlin and Jetpack Compose. NCC is an indepe
 
 ## Included
 
+- First-run permission checklist with live active indicators for Overlay, Usage Access, Accessibility, Notification Access, Modify System Settings, and DND access.
+
 - Dark/light appearance, accent color, tile geometry and tile color customization.
 - Control Center screen with configurable 2–4 column tile layout.
 - Tile editor: add/remove tiles, long-press reorder, wide/compact sizing, label visibility and reset layout.
@@ -19,9 +21,9 @@ Native Android implementation using Kotlin and Jetpack Compose. NCC is an indepe
 
 1. Install and open NCC.
 2. Open **Settings → Split edge gestures**.
-3. Grant **Display over other apps** and **Usage Access** from Android Settings.
+3. Complete the first-run **Setup** checklist: grant **Display over other apps**, **Usage Access**, and enable **NCC Accessibility** in Android Settings. The checklist displays a green check and “Aktif” after each setting is detected.
 4. Add the exact package IDs of the banking apps you want protected. NCC does not automatically discover every bank app; the list is user-maintained.
-5. Tap **Start gestures**. A persistent foreground-service notification is shown while the gesture service is running.
+5. Add sensitive app package IDs, then tap **Start gestures**. The button stays disabled until overlay, Usage Access, Accessibility, and at least one protected package are configured. A persistent foreground-service notification is shown while the gesture service is running.
 6. Right edge swipe-down opens the NCC Control Center; left edge swipe-down opens the NCC Notification Center.
 7. Use **Manual pause** or **Stop** before sensitive transactions if you want the overlay service fully suppressed.
 
@@ -31,7 +33,7 @@ Native Android implementation using Kotlin and Jetpack Compose. NCC is an indepe
 - NCC fails closed if Usage Access is missing, no sensitive package has been configured, or the latest foreground event is unknown/stale. This means edge gestures may remain unavailable until Android supplies a usable event.
 - The edge gesture windows are touchable overlays, 24 dp wide and 150 dp tall near the top corners. They can intercept touches in those narrow strips while enabled. OEM SystemUI gestures may take precedence or conflict. If gestures behave unexpectedly, stop the service.
 - For financial transactions, the safest option is to stop NCC gestures and use the phone's native SystemUI. Do not rely on NCC Safe Mode as the sole protection.
-- The service uses `SYSTEM_ALERT_WINDOW`, Usage Access and a foreground service. These are sensitive special accesses and must be explicitly enabled by the user. NCC does not use Accessibility Service, screen capture, SMS or contacts access.
+- The service uses `SYSTEM_ALERT_WINDOW`, Usage Access, Accessibility and a foreground service. These are sensitive special accesses and must be explicitly enabled by the user. NCC Accessibility listens only to window-state-change events and package names; it sets `canRetrieveWindowContent=false`, does not inspect UI nodes, capture the screen, or automate input. NCC does not request SMS or contacts access.
 - The middle-of-home-screen swipe gesture is not included: ordinary apps cannot reliably intercept launcher gestures across all launchers. It requires launcher-specific integration or making NCC a launcher.
 - Several system toggles are routed to Android settings because modern Android restricts direct third-party control of Wi-Fi, mobile data, airplane mode and other protected settings.
 - Notification Access can expose notification content to NCC. Enable it only if you want notifications displayed in NCC. No ad or analytics SDK is included.
