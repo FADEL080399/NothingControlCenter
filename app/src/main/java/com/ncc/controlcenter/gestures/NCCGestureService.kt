@@ -65,7 +65,8 @@ class NCCGestureService : Service() {
         if (prefs.getBoolean(KEY_MANUAL_PAUSE, false)) return true
         val protectedPackages = prefs.getString(KEY_SAFE_PACKAGES, "").orEmpty()
             .split(',', '\n', ';').map { it.trim() }.filter { it.isNotEmpty() }.toSet()
-        if (protectedPackages.isEmpty()) return true
+        // An empty protected-app list means no app is excluded; it must not disable
+        // the entire edge overlay. Unknown foreground state still fails closed below.
 
         // Prefer a fresh package signal from NCC Accessibility; otherwise fall back to Usage Access.
         val accessibilityPackage = prefs.getString(
@@ -103,12 +104,13 @@ class NCCGestureService : Service() {
         if (gestureWindowsShowing || !Settings.canDrawOverlays(this)) return
         val density = resources.displayMetrics.density
         val width = (24 * density).toInt()
-        val height = (220 * density).toInt()
+        // Full-height edge handles let the user start the downward gesture at any Y position.
+        val height = WindowManager.LayoutParams.MATCH_PARENT
         leftView = createGestureView(isRight = false, density = density)
         rightView = createGestureView(isRight = true, density = density)
         val flags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
         val type = if (Build.VERSION.SDK_INT >= 26) WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY else @Suppress("DEPRECATION") WindowManager.LayoutParams.TYPE_PHONE
-        val yOffset = (32 * density).toInt()
+        val yOffset = 0
         try {
             windowManager.addView(leftView, WindowManager.LayoutParams(width, height, type, flags, PixelFormat.TRANSLUCENT).apply { gravity = Gravity.TOP or Gravity.LEFT; y = yOffset })
             windowManager.addView(rightView, WindowManager.LayoutParams(width, height, type, flags, PixelFormat.TRANSLUCENT).apply { gravity = Gravity.TOP or Gravity.RIGHT; y = yOffset })
