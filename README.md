@@ -1,4 +1,4 @@
-# NCC — Nothing Control Center (v0.3 Android project)
+# NCC — Nothing Control Center (v0.3.1 Android project)
 
 Native Android implementation using Kotlin and Jetpack Compose. NCC is an independent project inspired by Nothing OS visual language; it is not an official Nothing product and does not replace Android SystemUI.
 
@@ -43,7 +43,7 @@ Native Android implementation using Kotlin and Jetpack Compose. NCC is an indepe
 3. Push to `main` or `master`, or open **Actions → Build NCC Android APK → Run workflow**.
 4. Download the `NCC-debug-apk` artifact from the completed workflow run.
 
-The workflow uses JDK 17, Gradle 8.9, Android SDK 35 and builds a debug APK. This source package has not been compiled in the current environment; GitHub Actions is the intended build verification step.
+The workflow uses JDK 17, Gradle 8.9, Android SDK 35 and builds a debug APK. The workflow YAML has been normalized to valid root-level indentation in v0.3.1. This source package has not been compiled in the current environment; GitHub Actions is the intended build verification step.
 
 ## Local build
 
