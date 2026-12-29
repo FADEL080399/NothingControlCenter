@@ -83,7 +83,7 @@ private fun NCCApp(store: TileStore, initialPanel: String) {
     val hidden = hiddenIds.mapNotNull { id -> DefaultTiles.all.find { it.id == id }?.let { it.copy(width = widths[id] ?: it.width, showLabel = labels[id] ?: it.showLabel) } }
     var tab by remember(initialPanel) { mutableStateOf(if (initialPanel == "notifications") "Notifications" else "Control Center") }
     var editTile by remember { mutableStateOf<Tile?>(null) }
-    val accent = Color(accentValue.toULong())
+    val accent = Color(accentValue.toInt())
 
     MaterialTheme(colorScheme = if (dark) darkColorScheme(primary = accent, background = Black, surface = SurfaceDark) else lightColorScheme(primary = accent)) {
         Scaffold(
@@ -144,7 +144,7 @@ private fun ControlPage(tiles: List<Tile>, dark: Boolean, columns: Int, accent: 
             Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
                 rows.forEach { row ->
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
-                        row.forEach { tile -> TileCard(tile, Modifier.weight(tile.width.coerceIn(1, 2).toFloat()).height(if (tile.width > 1) 112.dp else 102.dp), dark, tileRadius, iconSize, Color(activeTileColor.toULong()), Color(inactiveTileColor.toULong()), onClick = { performTileAction(context, tile.id) }) }
+                        row.forEach { tile -> TileCard(tile, Modifier.weight(tile.width.coerceIn(1, 2).toFloat()).height(if (tile.width > 1) 112.dp else 102.dp), dark, tileRadius, iconSize, Color(activeTileColor.toInt()), Color(inactiveTileColor.toInt()), onClick = { performTileAction(context, tile.id) }) }
                         repeat((columns - row.size).coerceAtLeast(0)) { Spacer(Modifier.weight(1f)) }
                     }
                 }
@@ -258,7 +258,7 @@ private fun SettingsPage(dark: Boolean, accentValue: Long, tileRadius: Int, icon
     val colors = listOf(0xFFD71920, 0xFF35C4AF, 0xFFFFFFFF, 0xFF9D8CFF, 0xFFFFB74D, 0xFF64B5F6)
     LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item { SettingCard(dark) { Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) { Column { Text("Dark appearance", fontWeight = FontWeight.SemiBold); Text("Use NCC dark theme", color = Color.Gray, fontSize = 11.sp) }; Switch(dark, onTheme) } } }
-        item { SettingCard(dark) { Text("Accent color", fontWeight = FontWeight.SemiBold); Spacer(Modifier.height(10.dp)); Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { colors.forEach { c -> Box(Modifier.size(34.dp).clip(CircleShape).background(Color(c.toULong())).clickable { onAccent(c) }, contentAlignment = Alignment.Center) { if (accentValue == c) Icon(Icons.Default.Check, null, tint = if (c == 0xFFFFFFFF) Color.Black else Color.White) } } } } }
+        item { SettingCard(dark) { Text("Accent color", fontWeight = FontWeight.SemiBold); Spacer(Modifier.height(10.dp)); Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { colors.forEach { c -> Box(Modifier.size(34.dp).clip(CircleShape).background(Color(c.toInt())).clickable { onAccent(c) }, contentAlignment = Alignment.Center) { if (accentValue == c) Icon(Icons.Default.Check, null, tint = if (c == 0xFFFFFFFF) Color.Black else Color.White) } } } } }
         item { SettingCard(dark) {
             Text("Tile geometry", fontWeight = FontWeight.SemiBold)
             Text("Corner radius · $tileRadius dp", color = Color.Gray, fontSize = 11.sp)
@@ -269,9 +269,9 @@ private fun SettingsPage(dark: Boolean, accentValue: Long, tileRadius: Int, icon
         item { SettingCard(dark) {
             Text("Tile colors", fontWeight = FontWeight.SemiBold)
             Text("Active tile", color = Color.Gray, fontSize = 11.sp)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { listOf(0xFFF1F1F1L, 0xFF35C4AFL, 0xFFD71920L, 0xFFFFFFFFL).forEach { c -> Box(Modifier.size(30.dp).clip(CircleShape).background(Color(c.toULong())).clickable { onTileColors(c, inactiveTileColor) }) } }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { listOf(0xFFF1F1F1L, 0xFF35C4AFL, 0xFFD71920L, 0xFFFFFFFFL).forEach { c -> Box(Modifier.size(30.dp).clip(CircleShape).background(Color(c.toInt())).clickable { onTileColors(c, inactiveTileColor) }) } }
             Spacer(Modifier.height(8.dp)); Text("Inactive tile", color = Color.Gray, fontSize = 11.sp)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { listOf(0xFF343434L, 0xFF555555L, 0xFF222222L, 0xFF777777L).forEach { c -> Box(Modifier.size(30.dp).clip(CircleShape).background(Color(c.toULong())).clickable { onTileColors(activeTileColor, c) }) } }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { listOf(0xFF343434L, 0xFF555555L, 0xFF222222L, 0xFF777777L).forEach { c -> Box(Modifier.size(30.dp).clip(CircleShape).background(Color(c.toInt())).clickable { onTileColors(activeTileColor, c) }) } }
         } }
         item { SettingCard(dark) { Text("Permissions & integrations", fontWeight = FontWeight.SemiBold); Spacer(Modifier.height(8.dp)); SettingsAction("Notification access", "Show Android notifications in NCC") { context.startActivity(Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS")) }; SettingsAction("Modify system settings", "Required for brightness control") { context.startActivity(Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS, Uri.parse("package:${context.packageName}"))) }; SettingsAction("Do Not Disturb access", "Android may require special access") { context.startActivity(Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS)) } } }
         item { BankingGestureSettings(dark) }
