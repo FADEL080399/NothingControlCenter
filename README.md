@@ -56,3 +56,18 @@ The workflow uses JDK 17, Gradle 8.9, Android SDK 35 and builds a debug APK. The
 ## Release signing
 
 The workflow creates a debug-signed APK for testing. For a distributable release, configure a private signing key using GitHub Actions Secrets and add a separate release-signing job. Never commit keystore files or passwords.
+
+
+## v0.5.0 — Nothing-style edge overlay
+
+- The edge gesture service now opens a full-screen `TYPE_APPLICATION_OVERLAY` window directly; it no longer launches `MainActivity` to show the panel.
+- Right-edge downward swipe opens the Nothing-inspired Control Center overlay; left-edge downward swipe opens the Notification Center overlay.
+- The overlay contains the configured quick tiles, brightness and volume sliders, media card, time/date header, and an Edit shortcut.
+- Tapping the dimmed area outside the panel dismisses it. Opening the editor intentionally launches the NCC app.
+- Added the `WRITE_SETTINGS` manifest permission declaration so Android can list NCC under Modify system settings; the user must still grant this special access in Android Settings.
+
+### Important limitations
+
+This is an app-level overlay that imitates the Control Center interaction. It does not replace Android SystemUI or gain privileged access to all Quick Settings APIs. Several tiles route to Android settings because modern Android restricts third-party apps from directly toggling certain radios. The notification panel currently provides a notification-access setup surface; it is not a complete clone of the native notification shade.
+
+Build with GitHub Actions (`assembleDebug`). This environment did not have Gradle/Android SDK installed, so a local compile or device test was not performed.

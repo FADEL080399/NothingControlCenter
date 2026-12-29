@@ -19,7 +19,9 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
 import android.widget.FrameLayout
-import com.ncc.controlcenter.MainActivity
+import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.ViewCompositionStrategy
+import com.ncc.controlcenter.overlay.NCCOverlayPanel
 
 /** Best-effort split-edge gesture service. It fails closed when foreground state is unknown. */
 class NCCGestureService : Service() {
@@ -27,11 +29,12 @@ class NCCGestureService : Service() {
     private var leftView: View? = null
     private var rightView: View? = null
     private lateinit var windowManager: WindowManager
-    private var showing = false
+    private var gestureWindowsShowing = false
+    private var panelView: ComposeView? = null
 
     private val monitor = object : Runnable {
         override fun run() {
-            if (isProtectedForeground()) removeGestureWindows() else showGestureWindows()
+            if (isProtectedForeground()) { dismissPanelOverlay(); removeGestureWindows() } else showGestureWindows()
             handler.postDelayed(this, 650L)
         }
     }
@@ -97,10 +100,10 @@ class NCCGestureService : Service() {
     }
 
     private fun showGestureWindows() {
-        if (showing || !Settings.canDrawOverlays(this)) return
+        if (gestureWindowsShowing || !Settings.canDrawOverlays(this)) return
         val density = resources.displayMetrics.density
         val width = (24 * density).toInt()
-        val height = (150 * density).toInt()
+        val height = (220 * density).toInt()
         leftView = createGestureView(isRight = false, density = density)
         rightView = createGestureView(isRight = true, density = density)
         val flags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
@@ -109,7 +112,7 @@ class NCCGestureService : Service() {
         try {
             windowManager.addView(leftView, WindowManager.LayoutParams(width, height, type, flags, PixelFormat.TRANSLUCENT).apply { gravity = Gravity.TOP or Gravity.LEFT; y = yOffset })
             windowManager.addView(rightView, WindowManager.LayoutParams(width, height, type, flags, PixelFormat.TRANSLUCENT).apply { gravity = Gravity.TOP or Gravity.RIGHT; y = yOffset })
-            showing = true
+            gestureWindowsShowing = true
         } catch (_: Exception) { removeGestureWindows() }
     }
 
@@ -122,12 +125,9 @@ class NCCGestureService : Service() {
                 MotionEvent.ACTION_DOWN -> { downX = event.rawX; downY = event.rawY; true }
                 MotionEvent.ACTION_UP -> {
                     val dx = event.rawX - downX; val dy = event.rawY - downY
-                    if (dy > 55f * density && kotlin.math.abs(dy) > kotlin.math.abs(dx) * 1.15f && !isProtectedForeground()) {
-                        val open = Intent(this, MainActivity::class.java).apply {
-                            putExtra("ncc_panel", if (isRight) "control" else "notifications")
-                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-                        }
-                        try { startActivity(open) } catch (_: Exception) { }
+                    val downward = dy > 48f * density && kotlin.math.abs(dy) > kotlin.math.abs(dx) * 1.05f
+                    if (downward && !isProtectedForeground()) {
+                        showPanelOverlay(if (isRight) "control" else "notifications")
                     }
                     true
                 }
@@ -141,7 +141,48 @@ class NCCGestureService : Service() {
     private fun removeGestureWindows() {
         try { leftView?.let(windowManager::removeView) } catch (_: Exception) { }
         try { rightView?.let(windowManager::removeView) } catch (_: Exception) { }
-        leftView = null; rightView = null; showing = false
+        leftView = null; rightView = null; gestureWindowsShowing = false
+    }
+
+    private fun showPanelOverlay(panel: String) {
+        if (panelView != null || !Settings.canDrawOverlays(this)) return
+        val view = ComposeView(this).apply {
+            setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnDetachedFromWindow)
+            setContent { NCCOverlayPanel(context = this@NCCGestureService, panel = panel, onDismiss = { dismissPanelOverlay() }, onOpenEditor = { openEditor() }) }
+        }
+        val type = if (Build.VERSION.SDK_INT >= 26) WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY else @Suppress("DEPRECATION") WindowManager.LayoutParams.TYPE_PHONE
+        val params = WindowManager.LayoutParams(
+            WindowManager.LayoutParams.MATCH_PARENT,
+            WindowManager.LayoutParams.MATCH_PARENT,
+            type,
+            WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+            PixelFormat.TRANSLUCENT
+        ).apply {
+            gravity = Gravity.TOP or Gravity.START
+            if (Build.VERSION.SDK_INT >= 28) layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+        }
+        try {
+            windowManager.addView(view, params)
+            panelView = view
+        } catch (_: Exception) {
+            try { view.disposeComposition() } catch (_: Exception) { }
+        }
+    }
+
+    private fun dismissPanelOverlay() {
+        val view = panelView ?: return
+        try { windowManager.removeView(view) } catch (_: Exception) { }
+        try { view.disposeComposition() } catch (_: Exception) { }
+        panelView = null
+    }
+
+    private fun openEditor() {
+        dismissPanelOverlay()
+        val intent = Intent(this, com.ncc.controlcenter.MainActivity::class.java).apply {
+            putExtra("ncc_panel", "editor")
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+        }
+        try { startActivity(intent) } catch (_: Exception) { }
     }
 
     private fun createNotificationChannel() {
@@ -157,7 +198,7 @@ class NCCGestureService : Service() {
             .setOngoing(true).build()
     }
 
-    override fun onDestroy() { handler.removeCallbacks(monitor); removeGestureWindows(); super.onDestroy() }
+    override fun onDestroy() { handler.removeCallbacks(monitor); dismissPanelOverlay(); removeGestureWindows(); super.onDestroy() }
     override fun onBind(intent: Intent?): IBinder? = null
 
     companion object {

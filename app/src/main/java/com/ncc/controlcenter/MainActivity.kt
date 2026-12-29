@@ -84,7 +84,7 @@ private fun NCCApp(store: TileStore, initialPanel: String) {
     val labels by store.tileLabels.collectAsState(initial = emptyMap())
     val active = activeIds.mapNotNull { id -> DefaultTiles.all.find { it.id == id }?.let { it.copy(width = widths[id] ?: it.width, showLabel = labels[id] ?: it.showLabel) } }
     val hidden = hiddenIds.mapNotNull { id -> DefaultTiles.all.find { it.id == id }?.let { it.copy(width = widths[id] ?: it.width, showLabel = labels[id] ?: it.showLabel) } }
-    var tab by remember(initialPanel) { mutableStateOf(when (initialPanel) { "notifications" -> "Notifications"; "setup" -> "Setup"; else -> if (!isNccSetupComplete(context)) "Setup" else "Control Center" }) }
+    var tab by remember(initialPanel) { mutableStateOf(when (initialPanel) { "notifications" -> "Notifications"; "setup" -> "Setup"; "editor" -> "Editor"; else -> if (!isNccSetupComplete(context)) "Setup" else "Control Center" }) }
     var editTile by remember { mutableStateOf<Tile?>(null) }
     val accent = Color(accentValue.toInt())
 
