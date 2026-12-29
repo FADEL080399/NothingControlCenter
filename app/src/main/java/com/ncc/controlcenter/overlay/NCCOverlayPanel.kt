@@ -269,7 +269,7 @@ private fun openSettings(context: Context, action: String, data: String? = null)
 
 private fun runTileAction(context: Context, tile: Tile) {
     val action = when (tile.id) {
-        "flashlight" -> null
+        "flashlight" -> Settings.ACTION_SETTINGS
         "dnd" -> Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS
         "airplane" -> Settings.ACTION_AIRPLANE_MODE_SETTINGS
         "rotation", "night" -> Settings.ACTION_DISPLAY_SETTINGS
